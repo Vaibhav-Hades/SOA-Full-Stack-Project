@@ -1,0 +1,7 @@
+target/
+uploads/
+.git/
+.classpath
+.project
+.settings/
+*.log
