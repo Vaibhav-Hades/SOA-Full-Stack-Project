@@ -241,3 +241,17 @@ docker compose up -d --build                                      # website on h
 - `deploy\db\` holds the database schemas, the first-start init script and optional sample data.
 - **Full guide (server deployment, HTTPS, bundled / managed / migrated database, backups, troubleshooting):
   [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).**
+
+---
+
+## 10. Troubleshooting: every call hangs ~20 s, then returns 500
+
+**Cause:** the laptop's IP address changed (different Wi-Fi, hotspot, sleep/wake) *after* the services registered with
+Eureka. Eureka keeps the old address, so the gateway keeps routing there and times out. Each service still answers
+fine when called directly.
+
+**Fix:** restart the services so they register again (`scripts\stop-all.ps1`, then `scripts\start-all.ps1`).
+Services started by the Demo Control Agent now register as `localhost`, which never goes stale, so this cannot happen
+to them. Services started from Eclipse still register the machine IP; to make them immune too, add
+`-Deureka.instance.hostname=localhost` to the run configuration's VM arguments.
+**Before the jury demo: start everything on the network you will present on.**

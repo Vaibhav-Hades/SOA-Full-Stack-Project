@@ -127,6 +127,10 @@ export async function startService(service) {
     fs.writeSync(out, `# ${new Date().toISOString()} agent: ${JAVA_BIN} -jar ${service.jarPath} ${service.args.join(' ')}\n`);
     const child = spawn(JAVA_BIN, ['-jar', service.jarPath, ...service.args], {
       cwd: service.dir,
+      // All services run on this one PC, so register them with Eureka as "localhost". By default Spring registers the
+      // machine's current IP, which goes stale when the laptop changes network (Wi-Fi, hotspot): the gateway then
+      // keeps routing to the old address and every call times out. "localhost" cannot go stale.
+      env: { ...process.env, EUREKA_INSTANCE_HOSTNAME: 'localhost', EUREKA_INSTANCE_PREFER_IP_ADDRESS: 'false' },
       stdio: ['ignore', out, out],
       windowsHide: true,
       // Detached: the service gets its own (hidden) console, so closing or restarting the agent does not
