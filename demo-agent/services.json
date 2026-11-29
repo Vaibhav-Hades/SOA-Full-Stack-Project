@@ -1,0 +1,90 @@
+{
+  "$comment": "Fixed allowlist of manageable services. The agent only ever launches 'java -jar <dir>/<jar> <args>' for entries listed here, and only stops a PID that listens on the entry's port AND whose command line contains the jar name or one of 'mainClasses'. Paths point at the source trees Eclipse actually runs (see README). Jars are produced by scripts/build-backend.ps1.",
+  "javaExecutable": "java",
+  "eurekaUrl": "http://localhost:8761",
+  "services": [
+    {
+      "id": "eureka",
+      "name": "Eureka Server",
+      "port": 8761,
+      "dir": "D:/SOA Review - 1/eureka-server",
+      "jar": "target/eureka-server-0.0.1-SNAPSHOT.jar",
+      "mainClasses": ["com.fooddelivery.eureka.EurekaServerApplication", "com.tourist.eureka.EurekaServerApplication"],
+      "health": "/eureka/apps",
+      "eurekaApp": null
+    },
+    {
+      "id": "gateway",
+      "name": "API Gateway",
+      "port": 8080,
+      "dir": "D:/SOA Review - 1/api-gateway",
+      "jar": "target/api-gateway-0.0.1-SNAPSHOT.jar",
+      "mainClasses": ["com.fooddelivery.gateway.ApiGatewayApplication"],
+      "health": "/",
+      "eurekaApp": "API-GATEWAY"
+    },
+    {
+      "id": "auth",
+      "name": "Auth Service",
+      "port": 8084,
+      "dir": "C:/Users/yelem/eclipse-workspace/auth-service",
+      "jar": "target/auth-service-0.0.1-SNAPSHOT.jar",
+      "mainClasses": ["com.fooddelivery.auth.AuthServiceApplication"],
+      "health": "/",
+      "eurekaApp": "AUTH-SERVICE",
+      "database": "auth"
+    },
+    {
+      "id": "restaurant",
+      "name": "Restaurant Service",
+      "port": 8081,
+      "dir": "D:/SOA Review - 1/.kilo/worktrees/clumsy-leopon/restaurant-service",
+      "jar": "target/restaurant-service-0.0.1-SNAPSHOT.jar",
+      "mainClasses": ["com.fooddelivery.restaurant.RestaurantServiceApplication"],
+      "health": "/",
+      "eurekaApp": "RESTAURANT-SERVICE",
+      "database": "restaurant"
+    },
+    {
+      "id": "order-8092",
+      "name": "Order Service – Instance 1",
+      "port": 8092,
+      "dir": "D:/SOA Review - 1/.kilo/worktrees/clumsy-leopon/order-service",
+      "jar": "target/order-service-0.0.1-SNAPSHOT.jar",
+      "args": ["--server.port=8092"],
+      "mainClasses": ["com.fooddelivery.order.OrderServiceApplication"],
+      "health": "/orders/instance",
+      "eurekaApp": "ORDER-SERVICE",
+      "database": "order"
+    },
+    {
+      "id": "order-8093",
+      "name": "Order Service – Instance 2",
+      "port": 8093,
+      "dir": "D:/SOA Review - 1/.kilo/worktrees/clumsy-leopon/order-service",
+      "jar": "target/order-service-0.0.1-SNAPSHOT.jar",
+      "args": ["--server.port=8093"],
+      "mainClasses": ["com.fooddelivery.order.OrderServiceApplication"],
+      "health": "/orders/instance",
+      "eurekaApp": "ORDER-SERVICE",
+      "database": "order"
+    },
+    {
+      "id": "payment",
+      "name": "Payment Service",
+      "port": 8083,
+      "dir": "D:/SOA Review - 1/.kilo/worktrees/clumsy-leopon/payment-service",
+      "jar": "target/payment-service-0.0.1-SNAPSHOT.jar",
+      "mainClasses": ["com.fooddelivery.payment.PaymentServiceApplication"],
+      "health": "/",
+      "eurekaApp": "PAYMENT-SERVICE",
+      "database": "payment"
+    }
+  ],
+  "databases": [
+    { "id": "auth", "label": "auth_db", "propertiesFrom": "auth", "hiddenColumns": ["password"] },
+    { "id": "restaurant", "label": "restaurant_db", "propertiesFrom": "restaurant", "hiddenColumns": ["password"] },
+    { "id": "order", "label": "order_db", "propertiesFrom": "order-8092", "hiddenColumns": [] },
+    { "id": "payment", "label": "payment_db", "propertiesFrom": "payment", "hiddenColumns": [] }
+  ]
+}

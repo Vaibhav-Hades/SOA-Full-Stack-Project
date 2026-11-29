@@ -1,0 +1,15 @@
+{
+  "name": "thaali-demo-control-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-only agent that monitors and starts/stops the allowlisted Spring Boot services and reads PostgreSQL metadata for the jury dashboard.",
+  "type": "module",
+  "main": "src/agent.mjs",
+  "scripts": {
+    "start": "node src/agent.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "pg": "8.13.1"
+  }
+}
