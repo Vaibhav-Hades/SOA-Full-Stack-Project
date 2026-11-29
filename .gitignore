@@ -1,0 +1,23 @@
+# build output / dependencies
+node_modules/
+target/
+dist/
+*.class
+
+# runtime data and secrets - never commit
+.env
+uploads/
+logs/
+.agent-token
+*.log
+
+# IDE
+.idea/
+.classpath
+.project
+.settings/
+
+# local tool / scratch files (not part of the project)
+.claude/
+.vscode/
+scratch_test.ps1
