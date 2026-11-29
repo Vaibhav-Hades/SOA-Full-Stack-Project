@@ -1,0 +1,154 @@
+# Thaali - complete stack: PostgreSQL, Eureka, API Gateway, Auth / Restaurant / Order x2 / Payment, website.
+#
+#   First time:   powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1     (creates .env with random secrets)
+#   Start:        docker compose up -d --build
+#   Website:      http://localhost            (HTTP_PORT in .env changes it)
+#   Stop:         docker compose down         (add -v to ALSO delete the database and uploaded photos)
+#
+# Needs Docker Compose v2.20 or newer. Full guide: docs/DEPLOYMENT.md
+
+name: thaali
+
+# ---- shared settings ------------------------------------------------------------------------------------------
+x-java-env: &java-env
+  # Keep each JVM small so the whole stack fits in roughly 3-4 GB of RAM.
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx320m -XX:+UseSerialGC"
+  # Spring Boot maps these environment variables onto the services' application.properties,
+  # so the same code runs on localhost (Eclipse) and in containers.
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
+x-db-env: &db-env
+  SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+  SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.ps1 or set POSTGRES_PASSWORD in .env}
+
+x-service: &service
+  restart: unless-stopped
+  depends_on: &service-deps
+    eureka:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+      required: false          # not started when an external database is used (COMPOSE_PROFILES= in .env)
+
+services:
+  # ---- database ---------------------------------------------------------------------------------------------
+  postgres:
+    profiles: ["localdb"]       # enabled by COMPOSE_PROFILES=localdb in .env; skip it to use a managed database
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.ps1 or set POSTGRES_PASSWORD in .env}
+      # read by deploy/db/init/10-init-databases.sh (first start only)
+      DB_AUTH: ${DB_AUTH:-fooddelivery_auth_db}
+      DB_RESTAURANT: ${DB_RESTAURANT:-fooddelivery_restaurant_db}
+      DB_ORDER: ${DB_ORDER:-food_delivery_order}
+      DB_PAYMENT: ${DB_PAYMENT:-food_delivery_payment}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-true}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/db/init:/docker-entrypoint-initdb.d:ro
+      - ./deploy/db/schema:/schema:ro
+      - ./deploy/db/seed:/seed:ro
+    ports:
+      # loopback only, for pgAdmin / psql on the same machine. 5433 avoids clashing with a local PostgreSQL on 5432.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ---- service discovery ------------------------------------------------------------------------------------
+  eureka:
+    build: { context: ./backend/eureka-server, dockerfile: ../Dockerfile }
+    image: thaali/eureka-server
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:+UseSerialGC"
+    ports:
+      - "127.0.0.1:${EUREKA_PORT:-8761}:8761"   # loopback only: the Eureka dashboard has no login
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8761/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  # ---- microservices ----------------------------------------------------------------------------------------
+  auth:
+    <<: *service
+    build: { context: ./backend/auth-service, dockerfile: ../Dockerfile }
+    image: thaali/auth-service
+    environment:
+      <<: [*java-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_AUTH:-fooddelivery_auth_db}${DB_PARAMS:-}
+      APP_JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.ps1 or set JWT_SECRET (48-63 characters) in .env}
+
+  restaurant:
+    <<: *service
+    build: { context: ./backend/restaurant-service, dockerfile: ../Dockerfile }
+    image: thaali/restaurant-service
+    environment:
+      <<: [*java-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_RESTAURANT:-fooddelivery_restaurant_db}${DB_PARAMS:-}
+    volumes:
+      - restaurant-uploads:/app/uploads     # uploaded photos survive container rebuilds
+
+  order-1:
+    <<: *service
+    build: { context: ./backend/order-service, dockerfile: ../Dockerfile }
+    image: thaali/order-service
+    environment:
+      <<: [*java-env, *db-env]
+      SERVER_PORT: "8092"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_ORDER:-food_delivery_order}${DB_PARAMS:-}
+
+  order-2:
+    <<: *service
+    build: { context: ./backend/order-service, dockerfile: ../Dockerfile }
+    image: thaali/order-service
+    environment:
+      <<: [*java-env, *db-env]
+      SERVER_PORT: "8093"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_ORDER:-food_delivery_order}${DB_PARAMS:-}
+
+  payment:
+    <<: *service
+    build: { context: ./backend/payment-service, dockerfile: ../Dockerfile }
+    image: thaali/payment-service
+    environment:
+      <<: [*java-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DB_PAYMENT:-food_delivery_payment}${DB_PARAMS:-}
+
+  # ---- API gateway (JWT validation + load-balanced routing) ----------------------------------------------------
+  gateway:
+    build: { context: ./backend/api-gateway, dockerfile: ../Dockerfile }
+    image: thaali/api-gateway
+    restart: unless-stopped
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      <<: *java-env
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.ps1 or set JWT_SECRET (48-63 characters) in .env}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"  # loopback only: direct gateway access (Swagger "Try it out" targets localhost:8080)
+
+  # ---- website ------------------------------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_EUREKA_DASHBOARD_URL: ${EUREKA_PUBLIC_URL:-http://localhost:8761}
+    image: thaali/frontend
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    ports:
+      - "${HTTP_PORT:-80}:80"
+
+volumes:
+  pgdata:
+  restaurant-uploads:
